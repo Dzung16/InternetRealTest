@@ -13,7 +13,7 @@ jobs:
       - name: Kiem tra file can thiet
         shell: pwsh
         run: |
-          foreach ($f in 'ExhaustPops.cs','InternetProbe.cs','ExhaustPops.csproj') {
+          foreach ($f in 'InternetProbe.cs','InternetProbe.csproj') {
             if (-not (Test-Path $f)) { throw "Thieu file $f trong repo" }
           }
           $dll = Get-ChildItem -Recurse -Filter ScriptHookVDotNet3.dll | Select-Object -First 1
@@ -27,12 +27,10 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Build
-        run: dotnet build ExhaustPops.csproj -c Release
+        run: dotnet build InternetProbe.csproj -c Release
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ExhaustPops
-          path: |
-            bin/ExhaustPops.dll
-            ExhaustPops.ini
+          name: InternetProbe
+          path: bin/InternetProbe.dll
           if-no-files-found: warn
