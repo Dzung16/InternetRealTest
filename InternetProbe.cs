@@ -1,29 +1,30 @@
 // InternetProbe.cs - test xem script trong game có truy cập internet được không (SHVDN3)
-// Cách dùng: bỏ vào thư mục scripts, vào game bấm F9, chờ vài giây xem kết quả trên màn hình.
+// Tự chạy 1 lần sau ~10 giây khi vào game. Chạy lại bằng nút Phone (phím mũi tên lên / D-pad lên).
 using System;
 using System.IO;
 using System.Net;
 using System.Threading;
-using System.Windows.Forms;
 using GTA;
-using GTA.UI;
+using GTA.Native;
 
 public class InternetProbe : Script
 {
     string result = null;
     bool busy = false;
+    bool autoDone = false;
+    int autoRunAt;
 
     public InternetProbe()
     {
+        autoRunAt = Environment.TickCount + 10000;
         Tick += OnTick;
-        KeyDown += OnKeyDown;
     }
 
-    void OnKeyDown(object s, KeyEventArgs e)
+    void Start()
     {
-        if (e.KeyCode != Keys.F9 || busy) return;
+        if (busy) return;
         busy = true;
-        Screen.ShowSubtitle("Dang thu ket noi internet...", 3000);
+        GTA.UI.Screen.ShowSubtitle("Dang thu ket noi internet...", 3000);
         ThreadPool.QueueUserWorkItem(delegate { Probe(); });
     }
 
@@ -54,9 +55,17 @@ public class InternetProbe : Script
 
     void OnTick(object s, EventArgs e)
     {
+        if (!autoDone && Environment.TickCount - autoRunAt >= 0)
+        {
+            autoDone = true;
+            Start();
+        }
+        // 27 = INPUT_PHONE
+        if (Function.Call<bool>(Hash.IS_CONTROL_JUST_PRESSED, 0, 27)) Start();
+
         if (result != null)
         {
-            Screen.ShowSubtitle(result, 10000);
+            GTA.UI.Screen.ShowSubtitle(result, 10000);
             result = null;
         }
     }
