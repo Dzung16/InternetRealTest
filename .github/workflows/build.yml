@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiem tra file can thiet
+        shell: pwsh
+        run: |
+          foreach ($f in 'ExhaustPops.cs','InternetProbe.cs','ExhaustPops.csproj') {
+            if (-not (Test-Path $f)) { throw "Thieu file $f trong repo" }
+          }
+          $dll = Get-ChildItem -Recurse -Filter ScriptHookVDotNet3.dll | Select-Object -First 1
+          if (-not $dll) { throw "Thieu ScriptHookVDotNet3.dll" }
+          New-Item -ItemType Directory -Force -Path libs | Out-Null
+          $target = Join-Path (Resolve-Path libs) 'ScriptHookVDotNet3.dll'
+          if ($dll.FullName -ne $target) { Copy-Item $dll.FullName $target -Force }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build
+        run: dotnet build ExhaustPops.csproj -c Release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ExhaustPops
+          path: |
+            bin/ExhaustPops.dll
+            ExhaustPops.ini
+          if-no-files-found: warn
