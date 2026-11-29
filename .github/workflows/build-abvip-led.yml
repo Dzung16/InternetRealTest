@@ -1,0 +1,36 @@
+name: Build AbvipAutoLed
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'AbvipAutoLed.cs'
+      - 'AbvipAutoLed.csproj'
+      - 'ScriptHookVDotNet3.dll'
+      - '.github/workflows/build-abvip-led.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify source and ScriptHookVDotNet3
+        shell: pwsh
+        run: |
+          foreach ($f in 'AbvipAutoLed.cs','AbvipAutoLed.csproj','ScriptHookVDotNet3.dll') {
+            if (-not (Test-Path $f)) { throw "Missing required file: $f" }
+          }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build DLL
+        run: dotnet build AbvipAutoLed.csproj -c Release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AbvipAutoLed
+          path: bin/AbvipAutoLed.dll
+          if-no-files-found: error
