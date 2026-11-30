@@ -1,93 +1,86 @@
+// Superman Motorcycle - adapted to use the motorcycle stunt animation set
+// already referenced by Dzung16/Bikelife. The exact Superman-looking clip
+// must still be visually identified in-game; F8 cycles through the five clips.
 using System;
-using System.IO;
 using System.Windows.Forms;
 using GTA;
 using GTA.Native;
-using GTA.UI;
 
 public sealed class SupermanMotorcycle : Script
 {
-    private string animationDictionary = "veh@bike@sport@front@base_3";
-    private string animationName = "sit_low";
-    private Keys toggleKey = Keys.F7;
+    private const Hash IsPedOnAnyBike = (Hash)0x94495889E22C6479;
+    private const Hash RequestAnimDict = (Hash)0xD3BD40951412FEF6;
+    private const Hash HasAnimDictLoaded = (Hash)0xD031A9162D01088C;
+    private const Hash IsEntityPlayingAnim = (Hash)0x1F0B79228E461EC9;
+    private const Hash TaskPlayAnim = (Hash)0xEA47FE3719165B94;
+    private const Hash StopAnimTask = (Hash)0x97FF36A1D40EA00A;
+    private const Hash SetEntityAnimSpeed = (Hash)0x28D1A16553C51776;
+    private const Hash GetEntityAnimCurrentTime = (Hash)0x346D81500D088F42;
 
+    private const string TrickDictionary = "rcmextreme2atv";
+    private const string ManchezDictionary = "anim@veh@bike@manchez2@idles@idle_a";
+
+    private readonly string[] trickClips = { "idle_d", "idle_b", "idle_c", "idle_e" };
+    private int selectedClip = 0;
     private bool enabled;
     private bool dictionaryRequested;
-    private DateTime lastReplay = DateTime.MinValue;
+    private bool animationStarted;
 
     public SupermanMotorcycle()
     {
-        Interval = 100;
-        LoadConfig();
+        Interval = 0;
         Tick += OnTick;
         KeyDown += OnKeyDown;
         Aborted += OnAborted;
-        Notification.Show("Superman Motorcycle loaded. Press F7 to toggle.");
+        GTA.UI.Notification.Show("Superman Motorcycle loaded | F7 play/stop, F8 next pose");
     }
 
-    private void LoadConfig()
+    private string CurrentDictionary
     {
-        string path = Path.Combine("scripts", "SupermanMotorcycle.ini");
-        if (!File.Exists(path)) return;
+        get { return selectedClip == 4 ? ManchezDictionary : TrickDictionary; }
+    }
 
-        string section = "";
-        foreach (string raw in File.ReadAllLines(path))
-        {
-            string line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#")) continue;
-            if (line.StartsWith("[") && line.EndsWith("]"))
-            {
-                section = line.Substring(1, line.Length - 2).Trim();
-                continue;
-            }
+    private string CurrentClip
+    {
+        get { return selectedClip == 4 ? "idle_a" : trickClips[selectedClip]; }
+    }
 
-            int split = line.IndexOf('=');
-            if (split <= 0) continue;
-
-            string key = line.Substring(0, split).Trim();
-            string value = line.Substring(split + 1).Trim();
-
-            if (section.Equals("Animation", StringComparison.OrdinalIgnoreCase))
-            {
-                if (key.Equals("Dictionary", StringComparison.OrdinalIgnoreCase) && value.Length > 0)
-                    animationDictionary = value;
-                else if (key.Equals("Clip", StringComparison.OrdinalIgnoreCase) && value.Length > 0)
-                    animationName = value;
-            }
-            else if (section.Equals("Controls", StringComparison.OrdinalIgnoreCase) &&
-                     key.Equals("ToggleKey", StringComparison.OrdinalIgnoreCase))
-            {
-                Keys parsed;
-                if (Enum.TryParse(value, true, out parsed)) toggleKey = parsed;
-            }
-        }
+    private int CurrentFlags
+    {
+        get { return selectedClip == 4 ? 0x2A : 0x20; }
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.KeyCode != toggleKey) return;
-
-        Ped player = Game.Player.Character;
-        if (player == null || !player.Exists() || !Function.Call<bool>(Hash.IS_PED_ON_ANY_BIKE, player.Handle))
+        if (e.KeyCode == Keys.F8)
         {
-            Notification.Show("Hay len xe may truoc khi bat Superman pose.");
-            return;
+            StopCurrent();
+            selectedClip = (selectedClip + 1) % 5;
+            GTA.UI.Notification.Show("Bike pose " + (selectedClip + 1) + "/5: " + CurrentClip);
+            dictionaryRequested = false;
+            animationStarted = false;
         }
-
-        enabled = !enabled;
-        dictionaryRequested = false;
-        lastReplay = DateTime.MinValue;
-
-        if (enabled)
+        else if (e.KeyCode == Keys.F7)
         {
-            Function.Call(Hash.REQUEST_ANIM_DICT, animationDictionary);
-            dictionaryRequested = true;
-            Notification.Show("Superman pose: ON");
-        }
-        else
-        {
-            StopPose(player);
-            Notification.Show("Superman pose: OFF");
+            Ped ped = Game.Player.Character;
+            if (ped == null || !ped.Exists() || !Function.Call<bool>(IsPedOnAnyBike, ped.Handle))
+            {
+                GTA.UI.Notification.Show("Get on a motorcycle first.");
+                return;
+            }
+
+            enabled = !enabled;
+            if (!enabled)
+            {
+                StopCurrent();
+                GTA.UI.Notification.Show("Motorcycle pose OFF");
+            }
+            else
+            {
+                dictionaryRequested = false;
+                animationStarted = false;
+                GTA.UI.Notification.Show("Motorcycle pose ON: " + CurrentClip);
+            }
         }
     }
 
@@ -95,70 +88,49 @@ public sealed class SupermanMotorcycle : Script
     {
         if (!enabled) return;
 
-        Ped player = Game.Player.Character;
-        if (player == null || !player.Exists() || !Function.Call<bool>(Hash.IS_PED_ON_ANY_BIKE, player.Handle))
+        Ped ped = Game.Player.Character;
+        if (ped == null || !ped.Exists() || !Function.Call<bool>(IsPedOnAnyBike, ped.Handle))
         {
+            StopCurrent();
             enabled = false;
-            dictionaryRequested = false;
             return;
         }
 
+        string dict = CurrentDictionary;
+        string clip = CurrentClip;
+
         if (!dictionaryRequested)
         {
-            Function.Call(Hash.REQUEST_ANIM_DICT, animationDictionary);
+            Function.Call(RequestAnimDict, dict);
             dictionaryRequested = true;
             return;
         }
 
-        if (!Function.Call<bool>(Hash.HAS_ANIM_DICT_LOADED, animationDictionary)) return;
+        if (!Function.Call<bool>(HasAnimDictLoaded, dict)) return;
 
-        bool playing = Function.Call<bool>(
-            Hash.IS_ENTITY_PLAYING_ANIM,
-            player.Handle,
-            animationDictionary,
-            animationName,
-            3);
-
-        if (!playing && (DateTime.UtcNow - lastReplay).TotalMilliseconds >= 800)
+        bool playing = Function.Call<bool>(IsEntityPlayingAnim, ped.Handle, dict, clip, 3);
+        if (!playing && !animationStarted)
         {
-            // Loop the selected full-body bike pose while the player remains on a motorcycle.
-            Function.Call(
-                Hash.TASK_PLAY_ANIM,
-                player.Handle,
-                animationDictionary,
-                animationName,
-                8.0f,
-                -8.0f,
-                -1,
-                1,
-                0.0f,
-                false,
-                false,
-                false);
-
-            lastReplay = DateTime.UtcNow;
+            Function.Call(TaskPlayAnim, ped.Handle, dict, clip, 4.0f, 4.0f, -1, CurrentFlags, 0.0f, false, false, false);
+            animationStarted = true;
         }
     }
 
-    private void StopPose(Ped player)
+    private void StopCurrent()
     {
-        if (player != null && player.Exists())
+        try
         {
-            Function.Call(
-                Hash.STOP_ANIM_TASK,
-                player.Handle,
-                animationDictionary,
-                animationName,
-                -4.0f);
+            Ped ped = Game.Player.Character;
+            if (ped != null && ped.Exists())
+                Function.Call(StopAnimTask, ped.Handle, CurrentDictionary, CurrentClip, 1.0f);
         }
-
-        Function.Call(Hash.REMOVE_ANIM_DICT, animationDictionary);
+        catch { }
         dictionaryRequested = false;
+        animationStarted = false;
     }
 
     private void OnAborted(object sender, EventArgs e)
     {
-        Ped player = Game.Player.Character;
-        StopPose(player);
+        StopCurrent();
     }
 }
