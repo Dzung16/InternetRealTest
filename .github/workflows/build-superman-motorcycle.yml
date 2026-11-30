@@ -1,0 +1,37 @@
+name: Build Superman Motorcycle
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'SupermanMotorcycle.cs'
+      - 'SupermanMotorcycle.csproj'
+      - 'SupermanMotorcycle.ini'
+      - 'ScriptHookVDotNet3.dll'
+      - '.github/workflows/build-superman-motorcycle.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify required files
+        shell: pwsh
+        run: |
+          foreach ($f in 'SupermanMotorcycle.cs','SupermanMotorcycle.csproj','ScriptHookVDotNet3.dll') {
+            if (-not (Test-Path $f)) { throw "Missing required file: $f" }
+          }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build DLL
+        run: dotnet build SupermanMotorcycle.csproj -c Release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SupermanMotorcycle
+          path: bin/SupermanMotorcycle.dll
+          if-no-files-found: error
