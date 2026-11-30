@@ -1,6 +1,6 @@
-// Superman Motorcycle - adapted to use the motorcycle stunt animation set
-// already referenced by Dzung16/Bikelife. The exact Superman-looking clip
-// must still be visually identified in-game; F8 cycles through the five clips.
+// Superman Motorcycle - experimental controller for a Superman flight pose.
+// Uses the custom animation dictionary shipped in the user-provided Superman V2.1 pack.
+// The exact dictionary/clip pairing must still be verified in-game.
 using System;
 using System.Runtime.InteropServices;
 using GTA;
@@ -11,64 +11,38 @@ public sealed class SupermanMotorcycle : Script
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);
 
-    private bool f7WasDown;
-    private bool f8WasDown;
+    private bool nWasDown;
+    private bool enabled;
+    private bool dictionaryRequested;
+    private bool animationStarted;
+
     private const Hash IsPedOnAnyBike = (Hash)0x94495889E22C6479;
     private const Hash RequestAnimDict = (Hash)0xD3BD40951412FEF6;
     private const Hash HasAnimDictLoaded = (Hash)0xD031A9162D01088C;
     private const Hash IsEntityPlayingAnim = (Hash)0x1F0B79228E461EC9;
     private const Hash TaskPlayAnim = (Hash)0xEA47FE3719165B94;
     private const Hash StopAnimTask = (Hash)0x97FF36A1D40EA00A;
-    private const Hash SetEntityAnimSpeed = (Hash)0x28D1A16553C51776;
-    private const Hash GetEntityAnimCurrentTime = (Hash)0x346D81500D088F42;
 
-    private const string TrickDictionary = "rcmextreme2atv";
-    private const string ManchezDictionary = "anim@veh@bike@manchez2@idles@idle_a";
-
-    private readonly string[] trickClips = { "idle_d", "idle_b", "idle_c", "idle_e" };
-    private int selectedClip = 0;
-    private bool enabled;
-    private bool dictionaryRequested;
-    private bool animationStarted;
+    // Candidate from Superman V2.1's animation pack:
+    // export@nib@super@basicflight_fast_superpose1.ycd
+    private const string AnimationDictionary = "export@nib@super@basicflight_fast_superpose1";
+    private const string AnimationClip = "basicflight_fast_superpose1";
+    private const int AnimationFlags = 1; // loop
 
     public SupermanMotorcycle()
     {
         Interval = 0;
         Tick += OnTick;
         Aborted += OnAborted;
-        GTA.UI.Notification.Show("Superman Motorcycle loaded | F7 play/stop, F8 next pose");
+        GTA.UI.Notification.Show("Superman Motorcycle loaded | N: toggle Superman pose");
     }
 
-    private string CurrentDictionary
-    {
-        get { return selectedClip == 4 ? ManchezDictionary : TrickDictionary; }
-    }
-
-    private string CurrentClip
-    {
-        get { return selectedClip == 4 ? "idle_a" : trickClips[selectedClip]; }
-    }
-
-    private int CurrentFlags
-    {
-        get { return selectedClip == 4 ? 0x2A : 0x20; }
-    }
-
-    private void HandleF8()
-    {
-        StopCurrent();
-        selectedClip = (selectedClip + 1) % 5;
-        GTA.UI.Notification.Show("Bike pose " + (selectedClip + 1) + "/5: " + CurrentClip);
-        dictionaryRequested = false;
-        animationStarted = false;
-    }
-
-    private void HandleF7()
+    private void TogglePose()
     {
         Ped ped = Game.Player.Character;
         if (ped == null || !ped.Exists() || !Function.Call<bool>(IsPedOnAnyBike, ped.Handle))
         {
-            GTA.UI.Notification.Show("Get on a motorcycle first.");
+            GTA.UI.Notification.Show("Hay len xe may truoc.");
             return;
         }
 
@@ -76,24 +50,21 @@ public sealed class SupermanMotorcycle : Script
         if (!enabled)
         {
             StopCurrent();
-            GTA.UI.Notification.Show("Motorcycle pose OFF");
+            GTA.UI.Notification.Show("Superman pose OFF");
         }
         else
         {
             dictionaryRequested = false;
             animationStarted = false;
-            GTA.UI.Notification.Show("Motorcycle pose ON: " + CurrentClip);
+            GTA.UI.Notification.Show("Superman pose ON");
         }
     }
 
     private void OnTick(object sender, EventArgs e)
     {
-        bool f7Down = (GetAsyncKeyState(0x76) & 0x8000) != 0;
-        bool f8Down = (GetAsyncKeyState(0x77) & 0x8000) != 0;
-        if (f7Down && !f7WasDown) HandleF7();
-        if (f8Down && !f8WasDown) HandleF8();
-        f7WasDown = f7Down;
-        f8WasDown = f8Down;
+        bool nDown = (GetAsyncKeyState(0x4E) & 0x8000) != 0;
+        if (nDown && !nWasDown) TogglePose();
+        nWasDown = nDown;
 
         if (!enabled) return;
 
@@ -105,22 +76,22 @@ public sealed class SupermanMotorcycle : Script
             return;
         }
 
-        string dict = CurrentDictionary;
-        string clip = CurrentClip;
-
         if (!dictionaryRequested)
         {
-            Function.Call(RequestAnimDict, dict);
+            Function.Call(RequestAnimDict, AnimationDictionary);
             dictionaryRequested = true;
             return;
         }
 
-        if (!Function.Call<bool>(HasAnimDictLoaded, dict)) return;
+        if (!Function.Call<bool>(HasAnimDictLoaded, AnimationDictionary)) return;
 
-        bool playing = Function.Call<bool>(IsEntityPlayingAnim, ped.Handle, dict, clip, 3);
+        bool playing = Function.Call<bool>(IsEntityPlayingAnim,
+            ped.Handle, AnimationDictionary, AnimationClip, 3);
+
         if (!playing && !animationStarted)
         {
-            Function.Call(TaskPlayAnim, ped.Handle, dict, clip, 4.0f, 4.0f, -1, CurrentFlags, 0.0f, false, false, false);
+            Function.Call(TaskPlayAnim, ped.Handle, AnimationDictionary, AnimationClip,
+                4.0f, -4.0f, -1, AnimationFlags, 0.0f, false, false, false);
             animationStarted = true;
         }
     }
@@ -131,9 +102,10 @@ public sealed class SupermanMotorcycle : Script
         {
             Ped ped = Game.Player.Character;
             if (ped != null && ped.Exists())
-                Function.Call(StopAnimTask, ped.Handle, CurrentDictionary, CurrentClip, 1.0f);
+                Function.Call(StopAnimTask, ped.Handle, AnimationDictionary, AnimationClip, 1.0f);
         }
         catch { }
+
         dictionaryRequested = false;
         animationStarted = false;
     }
