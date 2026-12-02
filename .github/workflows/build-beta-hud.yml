@@ -1,0 +1,30 @@
+name: Build GTAVN Beta HUD
+on:
+  workflow_dispatch:
+  push:
+    branches: [gtavn-beta-readonly-hud]
+    paths:
+      - 'BetaHUD/**'
+      - '.github/workflows/build-beta-hud.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build BetaHUD/GTAVNBetaHUD.csproj -c Release -o out
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path package -Force
+          Copy-Item out/GTAVNBetaHUD.dll package/
+          Copy-Item BetaHUD/GTAVNBetaHUD.ini,BetaHUD/README.md,BetaHUD/GTAVNBetaHUD.cs package/
+          Get-FileHash package/GTAVNBetaHUD.dll -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTAVN-Beta-HUD-Standalone
+          path: package/
