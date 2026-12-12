@@ -1,0 +1,29 @@
+name: DYZA16 Cinematic V1 Mobile DLL
+on:
+  push:
+    branches: [dyza16-cinematic-v1]
+    paths:
+      - 'Cinematic/**'
+      - '.github/workflows/dyza16-cinematic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build Cinematic/Dyza16Cinematic.csproj -c Release
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/scripts | Out-Null
+          Copy-Item Cinematic/bin/Release/net48/Dyza16Cinematic.dll dist/scripts/
+          Copy-Item Cinematic/scripts/Dyza16Cinematic.ini dist/scripts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DYZA16-Cinematic-V1-Mobile
+          path: dist/
+          if-no-files-found: error
