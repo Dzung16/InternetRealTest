@@ -1,0 +1,14 @@
+version: 1.0.{build}
+image: Visual Studio 2022
+branches:
+  only:
+    - dyza16-cinematic-v1
+build_script:
+  - cmd: dotnet build Cinematic/Dyza16Cinematic.csproj -c Release
+  - ps: New-Item -ItemType Directory -Force dist/scripts | Out-Null
+  - ps: Copy-Item Cinematic/bin/Release/net48/Dyza16Cinematic.dll dist/scripts/
+  - ps: Copy-Item Cinematic/scripts/Dyza16Cinematic.ini dist/scripts/
+  - ps: Compress-Archive -Path dist/scripts -DestinationPath DYZA16-Cinematic-V1-Mobile-DLL.zip -Force
+artifacts:
+  - path: DYZA16-Cinematic-V1-Mobile-DLL.zip
+    name: Cinematic-Mobile
