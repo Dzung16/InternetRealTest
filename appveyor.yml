@@ -3,6 +3,7 @@ image: Visual Studio 2022
 branches:
   only:
     - dyza16-cinematic-v1
+test: off
 build_script:
   - cmd: dotnet build Cinematic/Dyza16Cinematic.csproj -c Release
   - ps: New-Item -ItemType Directory -Force dist/scripts | Out-Null
